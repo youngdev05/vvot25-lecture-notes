@@ -103,6 +103,8 @@ def route(event, cloud):
         jobs = sorted(cloud.jobs(), key=lambda x: x["created"], reverse=True)
         data = [{k: j[k] for k in fields} for j in jobs]
         return respond(json.dumps(data, ensure_ascii=False), mime="application/json; charset=utf-8")
+    if path == "/pdf/{id}":
+        path = "/pdf/" + (event.get("pathParams") or {}).get("id", "")
     match = re.fullmatch(r"/pdf/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path)
     if method == "GET" and match:
         key = match[1]

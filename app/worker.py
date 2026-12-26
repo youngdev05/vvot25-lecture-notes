@@ -136,7 +136,10 @@ def process(cloud, message):
     except Exception as error:
         if job["status"] in FINAL:
             raise
-        print("stage failed", job["stage"], type(error).__name__, getattr(error, "code", ""))
+        reason = getattr(getattr(error, "response", None), "status_code", None)
+        reason = reason or getattr(error, "returncode", None) or getattr(error, "errno", None)
+        job["diagnostic"] = f'{job["stage"]}: {type(error).__name__} {reason or ""}'
+        print("stage failed", job["diagnostic"])
         job["tries"] += 1
         if job["tries"] >= 3 or isinstance(error, subprocess.TimeoutExpired):
             return finish(cloud, job, ERRORS[job["stage"]])

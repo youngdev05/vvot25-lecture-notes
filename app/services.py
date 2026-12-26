@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -51,12 +52,38 @@ def disk_url(link):
     return href
 
 
+def executable(folder):
+    try:
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except RuntimeError:
+        # Установщик зависимостей функции может снять бит исполнения с файла wheel.
+        binaries = Path(imageio_ffmpeg.__file__).parent / "binaries"
+        binary = next(binaries.glob("ffmpeg-linux*"))
+        path = Path(folder) / "ffmpeg"
+        shutil.copyfile(binary, path)
+        path.chmod(0o700)
+        return str(path)
+
+
 def extract(url, folder):
-    # MP4 может содержать индекс в конце файла. FFmpeg загружает нужные диапазоны
-    # с Диска по HTTPS, не создавая постоянной копии видео.
-    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error",
-               "-protocol_whitelist", "https,tls,tcp", "-rw_timeout", "20000000",
-               "-f", "mov", "-i", url, "-map", "0:a:0", "-vn", "-ac", "1",
+    # Малые файлы скачиваем целиком, чтобы читать MP4 с индексом в конце.
+    # Для крупных используем HTTP Range без копии полного видео в памяти.
+    video = Path(folder) / "input.mp4"
+    source, protocols = url, "https,tls,tcp"
+    with requests.get(url, stream=True, timeout=(10, 30)) as response:
+        response.raise_for_status()
+        limit = 220 * 1024 * 1024
+        if int(response.headers.get("Content-Length", 0)) <= limit:
+            with video.open("wb") as target:
+                for block in response.iter_content(512 * 1024):
+                    target.write(block)
+                    if target.tell() > limit:
+                        break
+                else:
+                    source, protocols = str(video), "file"
+    command = [executable(folder), "-nostdin", "-loglevel", "error",
+               "-protocol_whitelist", protocols,
+               "-f", "mov", "-i", source, "-map", "0:a:0", "-vn", "-ac", "1",
                "-ar", "16000", "-c:a", "libopus", "-b:a", "32k",
                "-f", "segment", "-segment_time", "7200", "-reset_timestamps", "1",
                str(Path(folder) / "%04d.ogg")]

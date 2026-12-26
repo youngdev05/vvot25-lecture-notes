@@ -36,8 +36,14 @@ class Cloud:
         self.bucket = "https://storage.yandexcloud.net/" + os.environ["BUCKET"] + "/"
 
     def db(self, action, **data):
-        return call(os.environ["YDB_DOCUMENT_ENDPOINT"], self.token, action,
-                    {"TableName": os.environ["JOBS_TABLE"], **data})
+        for attempt in range(3):
+            try:
+                return call(os.environ["YDB_DOCUMENT_ENDPOINT"], self.token, action,
+                            {"TableName": os.environ["JOBS_TABLE"], **data})
+            except DocumentAPIError as e:
+                if attempt == 2 or (e.status < 500 and e.status != 429):
+                    raise
+                time.sleep(0.35 * 2 ** attempt)
 
     def save(self, job):
         old = job["rev"]

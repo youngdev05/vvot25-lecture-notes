@@ -54,8 +54,10 @@ resource "yandex_storage_bucket" "files" {
 
   lifecycle_rule {
     id      = "${local.name}-expire"
-    prefix  = "tmp/"
     enabled = true
+    filter {
+      prefix = "tmp/"
+    }
     expiration {
       days = 1
     }
